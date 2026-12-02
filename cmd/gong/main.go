@@ -13,7 +13,7 @@ import (
 
 func main() {
 	app := cli.NewApp()
-	app.Version = "2.5.0"
+	app.Version = "2.6.0"
 
 	var branchType string
 
