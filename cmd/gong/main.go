@@ -65,22 +65,24 @@ func main() {
 				client, err := gong.NewAuthenticatedClient()
 
 				if err != nil {
-					color.Red("Problem with starting the issue")
+					color.Red("Problem authenticating: %s", err.Error())
+					return nil
 				}
 
 				branchName, err := gong.Start(client, branchType, issueId)
 				if err != nil {
-					color.Red("Problem with starting the issue")
+					color.Red("Problem with starting the issue: %s", err.Error())
+					return nil
 				}
 
 				cmd := "git"
 				args := []string{"checkout", "-b", branchName}
 
-				out, err := exec.Command(cmd, args...).Output()
+				out, err := exec.Command(cmd, args...).CombinedOutput()
 
 				if err != nil {
-					color.Red(err.Error())
-					return err
+					fmt.Fprint(os.Stderr, string(out))
+					return nil
 				}
 
 				color.Green(string(out))

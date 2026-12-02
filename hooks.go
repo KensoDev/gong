@@ -11,6 +11,11 @@ import (
 	"github.com/manifoldco/promptui"
 )
 
+const (
+	gongHookMarker   = "# Gong: Auto-add JIRA ticket ID"
+	gongOrphanMarker = "# Append ticket link if not already present"
+)
+
 const prepareCommitMsgHook = `
 # Gong: Auto-add JIRA ticket ID to commit messages
 if command -v gong >/dev/null 2>&1; then
@@ -85,46 +90,18 @@ func InstallHooks() error {
 		hasExistingGong = hasGongHook(hookPath)
 	}
 
-	// Create or update hook
-	var finalContent string
-
-	if existingContent == "" {
-		// New hook
-		finalContent = "#!/bin/sh\n" + prepareCommitMsgHook
+	base := existingContent
+	switch {
+	case existingContent == "":
 		color.Yellow("Installing git hook...")
-	} else if hasExistingGong {
-		// Update existing gong hook - remove old gong section and add new one
+		base = "#!/bin/sh"
+	case hasExistingGong:
 		color.Yellow("Updating existing gong hook...")
-		// Remove old gong section (everything from "# Gong:" marker to end of file or next non-gong content)
-		lines := strings.Split(existingContent, "\n")
-		var filteredLines []string
-		skipGong := false
-
-		for _, line := range lines {
-			if strings.Contains(line, "# Gong: Auto-add JIRA ticket ID") {
-				skipGong = true
-				continue
-			}
-			if skipGong {
-				// Skip until we find a non-empty line that doesn't look like our hook
-				if strings.TrimSpace(line) == "" ||
-				   strings.Contains(line, "BRANCH_NAME") ||
-				   strings.Contains(line, "TICKET_LINK") ||
-				   strings.Contains(line, "gong prepare-commit-message") ||
-				   strings.Contains(line, "command -v gong") {
-					continue
-				}
-				skipGong = false
-			}
-			filteredLines = append(filteredLines, line)
-		}
-
-		finalContent = strings.Join(filteredLines, "\n") + "\n" + prepareCommitMsgHook
-	} else {
-		// Append to existing hook (no gong yet)
+		base = stripGongHook(existingContent)
+	default:
 		color.Yellow("Found existing prepare-commit-msg hook. Appending gong integration...")
-		finalContent = existingContent + "\n" + prepareCommitMsgHook
 	}
+	finalContent := strings.TrimRight(base, " \t\n") + "\n" + prepareCommitMsgHook
 
 	// Write hook
 	if err := os.WriteFile(hookPath, []byte(finalContent), 0755); err != nil {
@@ -143,11 +120,35 @@ func isGitRepo() bool {
 	return err == nil
 }
 
+// stripGongHook removes every gong block from a hook script. A block starts at
+// the gong marker and ends at its closing top-level "fi". Older gong versions
+// left an orphaned tail starting at the "# Append ticket link" comment when
+// updating, so that line also starts a block to repair those hooks.
+func stripGongHook(content string) string {
+	var kept []string
+	skipping := false
+	for _, line := range strings.Split(content, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if !skipping && (strings.Contains(line, gongHookMarker) || strings.HasPrefix(trimmed, gongOrphanMarker)) {
+			skipping = true
+			continue
+		}
+		if skipping {
+			if strings.TrimRight(line, " \t") == "fi" {
+				skipping = false
+			}
+			continue
+		}
+		kept = append(kept, line)
+	}
+	return strings.Join(kept, "\n")
+}
+
 // hasGongHook checks if the hook file already contains gong integration
 func hasGongHook(hookPath string) bool {
 	content, err := os.ReadFile(hookPath)
 	if err != nil {
 		return false
 	}
-	return strings.Contains(string(content), "# Gong: Auto-add JIRA ticket ID")
+	return strings.Contains(string(content), gongHookMarker)
 }

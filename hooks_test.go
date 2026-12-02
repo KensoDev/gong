@@ -130,6 +130,48 @@ func (s *HooksSuite) TestInstallHooksIdempotent(c *C) {
 	c.Assert(string(content1), Equals, string(content2))
 }
 
+func (s *HooksSuite) TestInstallHooksUpdatePreservesUserContent(c *C) {
+	hookPath := filepath.Join(".git", "hooks", "prepare-commit-msg")
+	existing := "#!/bin/sh\necho before\n" + prepareCommitMsgHook + "echo after\n"
+	c.Assert(os.WriteFile(hookPath, []byte(existing), 0755), IsNil)
+
+	c.Assert(InstallHooks(), IsNil)
+
+	content, err := os.ReadFile(hookPath)
+	c.Assert(err, IsNil)
+	c.Assert(string(content), Equals, "#!/bin/sh\necho before\n\necho after\n"+prepareCommitMsgHook)
+	assertValidShell(c, hookPath)
+}
+
+func (s *HooksSuite) TestInstallHooksRepairsOrphanedBlock(c *C) {
+	hookPath := filepath.Join(".git", "hooks", "prepare-commit-msg")
+	orphan := `#!/bin/sh
+
+            # Append ticket link if not already present (use -F for literal string match)
+            if ! grep -F -q "$TICKET_LINK" "$1"; then
+                echo "" >> "$1"
+                echo "$TICKET_LINK" >> "$1"
+            fi
+        fi
+    fi
+fi
+
+` + prepareCommitMsgHook
+	c.Assert(os.WriteFile(hookPath, []byte(orphan), 0755), IsNil)
+
+	c.Assert(InstallHooks(), IsNil)
+
+	content, err := os.ReadFile(hookPath)
+	c.Assert(err, IsNil)
+	c.Assert(string(content), Equals, "#!/bin/sh\n"+prepareCommitMsgHook)
+	assertValidShell(c, hookPath)
+}
+
+func assertValidShell(c *C, path string) {
+	out, err := exec.Command("sh", "-n", path).CombinedOutput()
+	c.Assert(err, IsNil, Commentf("sh -n failed: %s", out))
+}
+
 func (s *HooksSuite) TestHasGongHook(c *C) {
 	hookPath := filepath.Join(".git", "hooks", "prepare-commit-msg")
 
