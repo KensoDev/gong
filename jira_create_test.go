@@ -2,7 +2,6 @@ package gong
 
 import (
 	"os"
-	"testing"
 
 	. "gopkg.in/check.v1"
 )
@@ -10,8 +9,6 @@ import (
 type JiraCreateSuite struct{}
 
 var _ = Suite(&JiraCreateSuite{})
-
-func TestJiraCreate(t *testing.T) { TestingT(t) }
 
 func (s *JiraCreateSuite) TestDetermineBranchType(c *C) {
 	client := NewJiraClient()

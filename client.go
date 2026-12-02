@@ -1,3 +1,4 @@
+// Package gong connects git branches to issue trackers such as JIRA.
 package gong
 
 import (
@@ -23,6 +24,7 @@ type Client interface {
 	Create(projectKey string) (branchName string, err error)
 }
 
+// Create : Create a new issue interactively and return the branch name
 func Create(client Client, projectKey string) (string, error) {
 	return client.Create(projectKey)
 }
@@ -53,7 +55,7 @@ func NewClient(clientName string) (Client, error) {
 		return NewJiraClient(), nil
 	}
 
-	return nil, fmt.Errorf("Could not find client: %v", clientName)
+	return nil, fmt.Errorf("could not find client: %v", clientName)
 }
 
 // NewAuthenticatedClient : Return a new client authenticated
@@ -76,7 +78,7 @@ func NewAuthenticatedClient() (Client, error) {
 		return client, nil
 	}
 
-	return nil, fmt.Errorf("Could not load authenticated client")
+	return nil, fmt.Errorf("could not load authenticated client")
 }
 
 // Login : Logs the user into the specified client
@@ -117,7 +119,7 @@ func Login(client Client) (bool, error) {
 		return true, nil
 	}
 
-	return false, fmt.Errorf("Cloud not login")
+	return false, fmt.Errorf("could not login")
 }
 
 func getUserHomeOrDefault() string {

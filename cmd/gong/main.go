@@ -1,3 +1,4 @@
+// Command gong is the CLI for linking git branches and commits to JIRA issues.
 package main
 
 import (
@@ -20,7 +21,7 @@ func main() {
 	app.Commands = []cli.Command{
 		{
 			Name:  "login",
-			Usage: "Login to your project managment tool instance",
+			Usage: "Login to your project management tool instance",
 			Action: func(c *cli.Context) error {
 				clientName := c.Args()[0]
 				client, err := gong.NewClient(clientName)
@@ -60,7 +61,7 @@ func main() {
 					return nil
 				}
 
-				issueId := c.Args()[0]
+				issueID := c.Args()[0]
 
 				client, err := gong.NewAuthenticatedClient()
 
@@ -69,7 +70,7 @@ func main() {
 					return nil
 				}
 
-				branchName, err := gong.Start(client, branchType, issueId)
+				branchName, err := gong.Start(client, branchType, issueID)
 				if err != nil {
 					color.Red("Problem with starting the issue: %s", err.Error())
 					return nil
@@ -88,7 +89,7 @@ func main() {
 				color.Green(string(out))
 
 				// Check and offer to install git hooks
-				gong.CheckAndInstallHooks()
+				offerHooks()
 
 				return nil
 			},
@@ -122,10 +123,10 @@ func main() {
 					return err
 				}
 
-				cmd = "open"
-				args = []string{url}
-
-				_, _ = exec.Command(cmd, args...).Output()
+				if err := exec.Command("open", url).Run(); err != nil {
+					color.Red("Could not open %s: %s", url, err.Error())
+					return err
+				}
 
 				return nil
 			},
@@ -238,7 +239,7 @@ func main() {
 				color.Green("Success! Now working on branch: %s", branchName)
 
 				// Check and offer to install git hooks
-				gong.CheckAndInstallHooks()
+				offerHooks()
 
 				return nil
 			},
@@ -257,5 +258,15 @@ func main() {
 		},
 	}
 
-	app.Run(os.Args)
+	if err := app.Run(os.Args); err != nil {
+		os.Exit(1)
+	}
+}
+
+// offerHooks prompts to install the git hook. The branch already exists at
+// this point, so a hook failure is a warning, not a command failure.
+func offerHooks() {
+	if err := gong.CheckAndInstallHooks(); err != nil {
+		color.Yellow("Could not install git hooks: %s", err.Error())
+	}
 }

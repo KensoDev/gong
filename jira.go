@@ -1,8 +1,10 @@
 package gong
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"regexp"
@@ -52,10 +54,9 @@ func (j *JiraClient) Create(projectKey string) (string, error) {
 	if err != nil {
 		// Print response body for debugging
 		if resp != nil && resp.Body != nil {
-			bodyBytes := make([]byte, 2048)
-			n, _ := resp.Body.Read(bodyBytes)
-			if n > 0 {
-				fmt.Printf("\nJIRA Error Response:\n%s\n", string(bodyBytes[:n]))
+			body, readErr := io.ReadAll(io.LimitReader(resp.Body, 2048))
+			if readErr == nil && len(body) > 0 {
+				fmt.Printf("\nJIRA Error Response:\n%s\n", string(body))
 			}
 		}
 		return "", fmt.Errorf("failed to create issue: %w", err)
@@ -247,8 +248,9 @@ func (j *JiraClient) promptMultiline(label string, required bool) (string, error
 	fmt.Printf("%s (press Enter to open editor, or Ctrl+C to skip)\n", label)
 
 	// Wait for user to press Enter
-	var dummy string
-	fmt.Scanln(&dummy)
+	if _, err := bufio.NewReader(os.Stdin).ReadString('\n'); err != nil {
+		return "", err
+	}
 
 	// Get editor from environment
 	editor := os.Getenv("EDITOR")
@@ -262,12 +264,20 @@ func (j *JiraClient) promptMultiline(label string, required bool) (string, error
 		return "", err
 	}
 	tmpfilePath := tmpfile.Name()
-	defer os.Remove(tmpfilePath)
+	defer func() {
+		if err := os.Remove(tmpfilePath); err != nil {
+			fmt.Fprintf(os.Stderr, "failed to remove %s: %s\n", tmpfilePath, err)
+		}
+	}()
 
 	// Write instructions to the file
 	instructions := "# Enter your description below. Lines starting with # will be ignored.\n# Save and close the editor to continue.\n\n"
-	tmpfile.WriteString(instructions)
-	tmpfile.Close()
+	if _, err := tmpfile.WriteString(instructions); err != nil {
+		return "", errors.Join(err, tmpfile.Close())
+	}
+	if err := tmpfile.Close(); err != nil {
+		return "", err
+	}
 
 	// Open editor
 	cmd := exec.Command(editor, tmpfilePath)
@@ -405,7 +415,7 @@ func (j *JiraClient) GetDomain() (string, error) {
 	domain, ok := j.config["domain"]
 
 	if !ok {
-		return "", errors.New("Could not locate domain in config")
+		return "", errors.New("could not locate domain in config")
 	}
 
 	return domain, nil
@@ -422,7 +432,7 @@ func (j *JiraClient) Browse(branchName string) (string, error) {
 	}
 
 	if issueID == "" {
-		return "", errors.New("Could not find issue id in the branch name")
+		return "", errors.New("could not find issue id in the branch name")
 	}
 
 	url := fmt.Sprintf("%s/browse/%s", domain, issueID)
@@ -456,6 +466,9 @@ func (j *JiraClient) Start(issueType string, issueID string) (string, error) {
 	allowed := strings.Split(j.config["transitions"], ",")
 
 	transitions, response, err := j.client.Issue.GetTransitions(issueID)
+	if err != nil {
+		return "", fmt.Errorf("failed to get transitions for %s: %w", issueID, err)
+	}
 
 	for _, transition := range transitions {
 		if indexOf(transition.Name, allowed) > -1 {

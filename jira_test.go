@@ -2,10 +2,7 @@ package gong
 
 import (
 	. "gopkg.in/check.v1"
-	"testing"
 )
-
-func TestJiraClient(t *testing.T) { TestingT(t) }
 
 type JiraClientSuite struct{}
 

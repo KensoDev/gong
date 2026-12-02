@@ -9,12 +9,17 @@ import (
 )
 
 type HooksSuite struct {
-	tempDir string
+	tempDir     string
+	originalDir string
 }
 
 var _ = Suite(&HooksSuite{})
 
 func (s *HooksSuite) SetUpTest(c *C) {
+	originalDir, err := os.Getwd()
+	c.Assert(err, IsNil)
+	s.originalDir = originalDir
+
 	// Create a temporary directory for testing
 	tempDir, err := os.MkdirTemp("", "gong-hooks-test-*")
 	c.Assert(err, IsNil)
@@ -32,6 +37,7 @@ func (s *HooksSuite) SetUpTest(c *C) {
 }
 
 func (s *HooksSuite) TearDownTest(c *C) {
+	os.Chdir(s.originalDir)
 	// Clean up
 	os.RemoveAll(s.tempDir)
 }

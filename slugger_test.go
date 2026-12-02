@@ -2,10 +2,7 @@ package gong
 
 import (
 	. "gopkg.in/check.v1"
-	"testing"
 )
-
-func TestSlugger(t *testing.T) { TestingT(t) }
 
 type SluggerSuite struct{}
 
